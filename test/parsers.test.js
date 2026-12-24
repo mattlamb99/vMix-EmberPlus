@@ -11,7 +11,8 @@ const {
   buildRouteCommand,
   splitMessages,
   parseOutputs,
-  findSourceId
+  findSourceId,
+  parseInputNames
 } = require('../parsers');
 
 const FIXTURES = path.join(__dirname, 'fixtures');
@@ -126,4 +127,14 @@ test('parseOutputs and findSourceId map a vMix 30 capture to matrix sources', ()
   assert.strictEqual(findSourceId(outputs[1], sources), 31);
   assert.strictEqual(findSourceId(outputs[4], sources), 13);
   assert.strictEqual(findSourceId({ source: 'Mix', inputNumber: null }, sources), null);
+});
+
+test('parseInputNames reads titles from a real XML capture', () => {
+  const xml = fs.readFileSync(path.join(__dirname, 'fixtures', 'status.xml'), 'utf8');
+  assert.deepStrictEqual([...parseInputNames(xml)], [[1, 'Blank'], [2, 'Blank']]);
+});
+
+test('parseInputNames decodes escaped characters', () => {
+  const xml = '<input key="a" number="3" title="Q&amp;A &quot;live&quot; &#x41;&#66;" state="Paused">';
+  assert.strictEqual(parseInputNames(xml).get(3), 'Q&A "live" AB');
 });

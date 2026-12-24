@@ -44,7 +44,8 @@ const {
   buildRouteCommand,
   splitMessages,
   parseOutputs,
-  findSourceId
+  findSourceId,
+  parseInputNames
 } = require('./parsers');
 
 // -------------------------------------------------
@@ -55,6 +56,7 @@ let vmixConnection = null;
 // Matrix labeling helpers (element number -> metadata)
 const matrixSourceNamesById = new Map();
 const matrixSourceMetaById = new Map();
+const matrixSourceLabelById = new Map();
 const matrixTargetNamesById = new Map();
 const matrixTargetMetaById = new Map();
 
@@ -397,6 +399,7 @@ const createVmixMatrixNodes = () => {
   // Clear previous metadata
   matrixSourceNamesById.clear();
   matrixSourceMetaById.clear();
+  matrixSourceLabelById.clear();
   matrixTargetNamesById.clear();
   matrixTargetMetaById.clear();
 
@@ -436,6 +439,7 @@ const createVmixMatrixNodes = () => {
     matrixSourceNamesById.set(elementNumber, name);
     matrixSourceMetaById.set(elementNumber, { kind: 'input', inputNumber: i });
     sourceLabelParams[elementNumber] = makeLabelParam(elementNumber, name);
+    matrixSourceLabelById.set(elementNumber, sourceLabelParams[elementNumber]);
   }
   pseudoSources.forEach((src) => {
     const elementNumber = SOURCE_BASE + sourceIdx++;
@@ -562,6 +566,25 @@ const maxRetryDelay = 30000;             // maximum 30s delay for subsequent att
 const XML_POLL_MS = 2000;
 
 /**
+ * Show the vMix input titles in the matrix source labels. Only the label values
+ * change; identifiers and paths stay "Input N" so consumer mappings hold.
+ * @param {string} xml - The vMix XML state document.
+ */
+function updateSourceLabelsFromXml(xml) {
+  const names = parseInputNames(xml);
+  for (const [sourceId, labelParam] of matrixSourceLabelById) {
+    const { inputNumber } = matrixSourceMetaById.get(sourceId);
+    const name = names.get(inputNumber) || `Input ${inputNumber}`;
+    if (labelParam.contents.value === name) {
+      continue;
+    }
+    matrixSourceNamesById.set(sourceId, name);
+    s.update(labelParam, { value: name });
+    console.log(chalk.cyan(`Input ${inputNumber} is named "${name}"`));
+  }
+}
+
+/**
  * Reflect the vMix output routing in the matrix crosspoints. Only changed
  * targets are updated, so consumers are not sent a message on every poll.
  * @param {string} xml - The vMix XML state document.
@@ -645,6 +668,7 @@ function connectToVMix(delayIndex = 0) {
 
     for (const { type, text: line } of messages) {
       if (type === 'xml') {
+        updateSourceLabelsFromXml(line);
         updateMatrixFromXml(line);
         continue;
       }

@@ -38,6 +38,7 @@ The **vMix EmberPlus Bridge** is a Node.js application that acts as a bridge bet
     - **Stinger 8** (sends `FUNCTION STINGER8`)
   - The matrix shows the routing vMix currently has, including changes made in vMix
     itself (read from the vMix XML state every 2 seconds).
+  - Matrix source labels show the vMix input titles (identifiers stay `Input N`).
   - **Matrices Subtree:**  
     Contains the **vMix Routing Matrix**. Targets are the routable vMix outputs
     (Output 2 to 8; Outputs 5-8 need vMix 30 4K, Pro or Max); sources are the vMix inputs plus Program, Preview, MultiView 1,

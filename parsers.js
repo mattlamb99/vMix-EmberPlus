@@ -166,7 +166,41 @@ function findSourceId(output, sourceMetaById) {
   return null;
 }
 
+/** Decode the character references that can appear in an XML attribute. */
+function decodeXml(text) {
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, ref) => {
+    if (ref[0] !== '#') {
+      return named[ref];
+    }
+    const hex = ref[1] === 'x';
+    return String.fromCodePoint(parseInt(ref.slice(hex ? 2 : 1), hex ? 16 : 10));
+  });
+}
+
+/**
+ * Parse the input names from a vMix XML state document.
+ *
+ * @param {string} xml
+ * @returns {Map<number, string>} Input number to title; untitled inputs are omitted.
+ */
+function parseInputNames(xml) {
+  const names = new Map();
+  if (typeof xml !== 'string') {
+    return names;
+  }
+  for (const [element] of xml.matchAll(/<input [^>]*>/g)) {
+    const number = element.match(/ number="(\d+)"/);
+    const title = element.match(/ title="([^"]*)"/);
+    if (number && title && title[1]) {
+      names.set(Number(number[1]), decodeXml(title[1]));
+    }
+  }
+  return names;
+}
+
 module.exports = {
+  parseInputNames,
   parseTally,
   parseActs,
   buildRouteCommand,

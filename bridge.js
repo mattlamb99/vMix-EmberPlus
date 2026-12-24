@@ -38,7 +38,14 @@ const {
   MatrixAddressingMode
 } = Model;
 const net = require('net');
-const { parseTally, parseActs, buildRouteCommand } = require('./parsers');
+const {
+  parseTally,
+  parseActs,
+  buildRouteCommand,
+  splitMessages,
+  parseOutputs,
+  findSourceId
+} = require('./parsers');
 
 // -------------------------------------------------
 // Global variables for vMix connection and state
@@ -70,7 +77,11 @@ const functionCommandMapping = {
   "Transition 1": "FUNCTION TRANSITION1",
   "Transition 2": "FUNCTION TRANSITION2",
   "Transition 3": "FUNCTION TRANSITION3",
-  "Transition 4": "FUNCTION TRANSITION4"
+  "Transition 4": "FUNCTION TRANSITION4",
+  "Stinger 5": "FUNCTION STINGER5",
+  "Stinger 6": "FUNCTION STINGER6",
+  "Stinger 7": "FUNCTION STINGER7",
+  "Stinger 8": "FUNCTION STINGER8"
 };
 
 s.onInvocation = (emberFunction, invocation) => {
@@ -182,7 +193,7 @@ function handleVmixMatrixOperation(connection) {
 
   console.log(chalk.cyan(`Matrix routing request: ${sourceName} (${sourceId}) -> ${targetName} (${targetId})`));
 
-  // Targets are routable vMix outputs (SetOutput2/3/4); sources are a specific input
+  // Targets are routable vMix outputs (SetOutput2 to SetOutput8); sources are a specific input
   // (Value=Input&Input=N) or a named value such as Output/Preview/MultiView.
   const command = buildRouteCommand(sourceMeta, targetMeta);
 
@@ -336,12 +347,29 @@ const functionsTree = {
   9: new NumberedTreeNodeImpl(
     9,
     new EmberFunctionImpl("Transition 4", "Transition 4")
+  ),
+  // Stinger 5-8 are numbered after the transitions so existing paths do not move.
+  10: new NumberedTreeNodeImpl(
+    10,
+    new EmberFunctionImpl("Stinger 5", "Stinger 5")
+  ),
+  11: new NumberedTreeNodeImpl(
+    11,
+    new EmberFunctionImpl("Stinger 6", "Stinger 6")
+  ),
+  12: new NumberedTreeNodeImpl(
+    12,
+    new EmberFunctionImpl("Stinger 7", "Stinger 7")
+  ),
+  13: new NumberedTreeNodeImpl(
+    13,
+    new EmberFunctionImpl("Stinger 8", "Stinger 8")
   )
 };
 
 // --- Create Matrix with Proper Names ---
 const createVmixMatrixNodes = () => {
-  // Only Outputs 2-4 are routable on vMix: Output 1 is Program-locked and the
+  // Only Outputs 2-8 are routable on vMix (5-8 need vMix 30 4K, Pro or Max): Output 1 is Program-locked and the
   // Fullscreen outputs cannot take an input. Sources are the vMix inputs plus
   // Program / Preview / MultiView. The `number` (target) and `value` (source)
   // fields drive the vMix command in handleVmixMatrixOperation.
@@ -349,7 +377,11 @@ const createVmixMatrixNodes = () => {
   const targets = [
     { name: 'Output 2', number: 2 },
     { name: 'Output 3', number: 3 },
-    { name: 'Output 4', number: 4 }
+    { name: 'Output 4', number: 4 },
+    { name: 'Output 5', number: 5 },
+    { name: 'Output 6', number: 6 },
+    { name: 'Output 7', number: 7 },
+    { name: 'Output 8', number: 8 }
   ];
   // Output sources confirmed to actually render on a live vMix. Mix 2-4 are
   // deliberately excluded: vMix accepts `Value=Mix&Mix=N` and reports `source="Mix"`
@@ -526,6 +558,36 @@ const VMIX_PORT = process.env.VMIX_PORT ? parseInt(process.env.VMIX_PORT, 10) : 
 const retryDelays = [2000, 4000, 16000]; // 2s, 4s, 16s
 const maxRetryDelay = 30000;             // maximum 30s delay for subsequent attempts
 
+// vMix does not push output routing changes, so it is read from the XML state.
+const XML_POLL_MS = 2000;
+
+/**
+ * Reflect the vMix output routing in the matrix crosspoints. Only changed
+ * targets are updated, so consumers are not sent a message on every poll.
+ * @param {string} xml - The vMix XML state document.
+ */
+function updateMatrixFromXml(xml) {
+  const outputs = parseOutputs(xml);
+  for (const [targetId, targetMeta] of matrixTargetMetaById) {
+    const output = outputs.find((o) => o.number === targetMeta.number);
+    if (!output) {
+      continue; // this edition or version of vMix does not have the output
+    }
+    const sourceId = findSourceId(output, matrixSourceMetaById);
+    const sources = sourceId === null ? [] : [sourceId];
+    const current = matrixElementNode.contents.connections?.[targetId]?.sources || [];
+    if (current.join() === sources.join()) {
+      continue;
+    }
+    s.updateMatrixConnection(matrixElementNode, {
+      target: targetId,
+      sources,
+      operation: 'ABSOLUTE'
+    });
+    console.log(chalk.cyan(`${matrixTargetNamesById.get(targetId)} is showing ${matrixSourceNamesById.get(sourceId) || 'a source not in the matrix'}`));
+  }
+}
+
 /**
  * Global flag to avoid scheduling duplicate reconnect attempts.
  */
@@ -568,19 +630,24 @@ function connectToVMix(delayIndex = 0) {
     // Subscribe to both TALLY and ACTS updates.
     vmixClient.write('SUBSCRIBE TALLY\r\n');
     vmixClient.write('SUBSCRIBE ACTS\r\n');
+    // Read the output routing now, then keep it current.
+    vmixClient.write('XML\r\n');
+    xmlPoll = setInterval(() => vmixClient.write('XML\r\n'), XML_POLL_MS);
   });
+  let xmlPoll = null;
 
   // Buffer to accumulate incoming data.
-  let dataBuffer = '';
+  let dataBuffer = Buffer.alloc(0);
 
   vmixClient.on('data', data => {
-    dataBuffer += data.toString();
+    const { messages, rest } = splitMessages(Buffer.concat([dataBuffer, data]));
+    dataBuffer = rest;
 
-    // Process each complete line ending in CRLF.
-    while (dataBuffer.indexOf('\r\n') !== -1) {
-      const lineEndIndex = dataBuffer.indexOf('\r\n');
-      const line = dataBuffer.substring(0, lineEndIndex).trim();
-      dataBuffer = dataBuffer.substring(lineEndIndex + 2);
+    for (const { type, text: line } of messages) {
+      if (type === 'xml') {
+        updateMatrixFromXml(line);
+        continue;
+      }
 
       // Process TALLY lines (e.g., "TALLY OK 0121...")
       if (line.startsWith('TALLY OK')) {
@@ -625,6 +692,7 @@ function connectToVMix(delayIndex = 0) {
   
   // Handle connection closure.
   vmixClient.on('close', () => {
+    clearInterval(xmlPoll);
     vmixConnection = null;
     let delay = (delayIndex < retryDelays.length) ? retryDelays[delayIndex] : maxRetryDelay;
     console.error(chalk.red('vMix TCP API connection closed.'));

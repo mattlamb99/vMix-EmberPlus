@@ -1,6 +1,6 @@
 {
   "name": "vmix-emberplus-bridge",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Ember+ provider that bridges a vMix instance (tally, ACTS status, functions, and a routing matrix) to Ember+ consumers such as Lawo VSM.",
   "main": "bridge.js",
   "scripts": {

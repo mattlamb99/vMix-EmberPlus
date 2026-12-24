@@ -32,9 +32,16 @@ The **vMix EmberPlus Bridge** is a Node.js application that acts as a bridge bet
     - **Transition 2** (sends `FUNCTION TRANSITION2`)
     - **Transition 3** (sends `FUNCTION TRANSITION3`)
     - **Transition 4** (sends `FUNCTION TRANSITION4`)
+    - **Stinger 5** (sends `FUNCTION STINGER5`)
+    - **Stinger 6** (sends `FUNCTION STINGER6`)
+    - **Stinger 7** (sends `FUNCTION STINGER7`)
+    - **Stinger 8** (sends `FUNCTION STINGER8`)
+  - The matrix shows the routing vMix currently has, including changes made in vMix
+    itself (read from the vMix XML state every 2 seconds).
+  - Matrix source labels show the vMix input titles (identifiers stay `Input N`).
   - **Matrices Subtree:**  
     Contains the **vMix Routing Matrix**. Targets are the routable vMix outputs
-    (Output 2, 3, 4); sources are the vMix inputs plus Program, Preview, MultiView 1,
+    (Output 2 to 8; Outputs 5-8 need vMix 30 4K, Pro or Max); sources are the vMix inputs plus Program, Preview, MultiView 1,
     and MultiView 2. Routing a source to a target sends the matching
     `FUNCTION SetOutput<n>` command to vMix. (Output 1 is Program-locked and the
     Fullscreen outputs cannot take an input, so they are not exposed as targets.
@@ -152,10 +159,14 @@ vMix
  │    ├─ Transition 1 (FUNCTION TRANSITION1)
  │    ├─ Transition 2 (FUNCTION TRANSITION2)
  │    ├─ Transition 3 (FUNCTION TRANSITION3)
- │    └─ Transition 4 (FUNCTION TRANSITION4)
+ │    ├─ Transition 4 (FUNCTION TRANSITION4)
+ │    ├─ Stinger 5 (FUNCTION STINGER5)
+ │    ├─ Stinger 6 (FUNCTION STINGER6)
+ │    ├─ Stinger 7 (FUNCTION STINGER7)
+ │    └─ Stinger 8 (FUNCTION STINGER8)
  └─ Matrices
        └─ Routing
-             ├─ vMix Routing Matrix (targets: Output 2-4; sources: Input 1-21,
+             ├─ vMix Routing Matrix (targets: Output 2-8; sources: Input 1-21,
              │                       Program, Preview, MultiView 1/2)
              └─ Labels
                    ├─ Targets (one string parameter per target, keyed by signal id)
@@ -198,6 +209,10 @@ The following functions send the corresponding commands to vMix when invoked:
 |Transition 2 |	FUNCTION TRANSITION2
 |Transition 3 |	FUNCTION TRANSITION3
 |Transition 4 |	FUNCTION TRANSITION4
+|Stinger 5	| FUNCTION STINGER5
+|Stinger 6	| FUNCTION STINGER6
+|Stinger 7	| FUNCTION STINGER7
+|Stinger 8	| FUNCTION STINGER8
 
 # Error Handling & Reconnection
 If the vMix TCP connection is lost:

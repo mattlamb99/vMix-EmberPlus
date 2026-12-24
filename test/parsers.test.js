@@ -5,7 +5,15 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { parseTally, parseActs, buildRouteCommand } = require('../parsers');
+const {
+  parseTally,
+  parseActs,
+  buildRouteCommand,
+  splitMessages,
+  parseOutputs,
+  findSourceId,
+  parseInputNames
+} = require('../parsers');
 
 const FIXTURES = path.join(__dirname, 'fixtures');
 const readFixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf8').trim();
@@ -86,4 +94,47 @@ test('buildRouteCommand: null for non-routable target or bad input', () => {
   assert.equal(buildRouteCommand({ kind: 'unknown' }, { kind: 'output', number: 2 }), null);
   assert.equal(buildRouteCommand(null, { kind: 'output', number: 2 }), null);
   assert.equal(buildRouteCommand({ kind: 'input', inputNumber: 1 }, null), null);
+});
+
+test('buildRouteCommand targets the vMix 30 outputs', () => {
+  assert.strictEqual(
+    buildRouteCommand({ kind: 'input', inputNumber: 1 }, { kind: 'output', number: 8 }),
+    'FUNCTION SetOutput8 Value=Input&Input=1'
+  );
+});
+
+test('splitMessages reads XML by length and keeps the lines around it', () => {
+  const xml = '<vmix><input title="two\r\nlines é"/></vmix>\r\n';
+  const data = Buffer.from(`TALLY OK 12\r\nXML ${Buffer.byteLength(xml)}\r\n${xml}ACTS OK Recording 1\r\n`);
+  // Feed it in two chunks, split inside the document.
+  const first = splitMessages(data.subarray(0, 40));
+  const second = splitMessages(Buffer.concat([first.rest, data.subarray(40)]));
+  assert.deepStrictEqual(
+    [...first.messages, ...second.messages].map((m) => [m.type, m.text]),
+    [['line', 'TALLY OK 12'], ['xml', xml.trim()], ['line', 'ACTS OK Recording 1']]
+  );
+  assert.strictEqual(second.rest.length, 0);
+});
+
+test('parseOutputs and findSourceId map a vMix 30 capture to matrix sources', () => {
+  const xml = fs.readFileSync(path.join(__dirname, 'fixtures', 'outputs-vmix30.xml'), 'utf8');
+  const outputs = parseOutputs(xml);
+  assert.deepStrictEqual(outputs.map((o) => o.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+  const sources = new Map([
+    [13, { kind: 'input', inputNumber: 4 }],
+    [31, { kind: 'value', value: 'Output' }]
+  ]);
+  assert.strictEqual(findSourceId(outputs[1], sources), 31);
+  assert.strictEqual(findSourceId(outputs[4], sources), 13);
+  assert.strictEqual(findSourceId({ source: 'Mix', inputNumber: null }, sources), null);
+});
+
+test('parseInputNames reads titles from a real XML capture', () => {
+  const xml = fs.readFileSync(path.join(__dirname, 'fixtures', 'status.xml'), 'utf8');
+  assert.deepStrictEqual([...parseInputNames(xml)], [[1, 'Blank'], [2, 'Blank']]);
+});
+
+test('parseInputNames decodes escaped characters', () => {
+  const xml = '<input key="a" number="3" title="Q&amp;A &quot;live&quot; &#x41;&#66;" state="Paused">';
+  assert.strictEqual(parseInputNames(xml).get(3), 'Q&A "live" AB');
 });
